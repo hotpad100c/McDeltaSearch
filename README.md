@@ -6,7 +6,7 @@
 
 ## 数据更新
 
-GitHub Actions 每 6 小时检查一次上游（`.github/workflows/update-data.yml`），也可以在 Actions 页面手动运行。上游有新提交时，`build/update.py` 重新解析全部报告，只为新增或改动的条目计算向量，然后提交 `site/` 和本文件里的版本信息。
+GitHub Actions 每 10 分钟检查一次上游（`.github/workflows/update-data.yml`），也可以在 Actions 页面手动运行。上游有新提交时，`build/update.py` 重新解析全部报告，只为新增或改动的条目计算向量，然后提交 `site/` 和本文件里的版本信息。
 
 本地运行：
 
