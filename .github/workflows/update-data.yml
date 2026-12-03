@@ -2,7 +2,7 @@ name: 同步 mcdelta 数据
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '23 19 * * *'
   workflow_dispatch:
 
 permissions:
