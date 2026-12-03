@@ -1,6 +1,6 @@
-import numpy as np, onnxruntime as ort
+import os, numpy as np, onnxruntime as ort
 from tokenizers import Tokenizer
-M='/root/dl/dsh-code-search/package/models/bge-small-zh-v1.5/'
+M=os.environ.get('BGE_MODEL_DIR','/root/dl/dsh-code-search/package/models/bge-small-zh-v1.5').rstrip('/')+'/'
 tok=Tokenizer.from_file(M+'tokenizer.json')
 so=ort.SessionOptions(); so.intra_op_num_threads=2
 sess=ort.InferenceSession(M+'onnx/model_quantized.onnx',so)

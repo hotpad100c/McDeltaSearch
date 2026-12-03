@@ -1,0 +1,83 @@
+name: 同步 mcdelta 数据
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: https://github.com/Fallen-Breath/mcdelta.git
+  MODEL_REPO: Xenova/bge-small-zh-v1.5
+  MODEL_REV: 75c43b069aac4d136ba6bc1122f995fedcfd2781
+  MODEL_SHA256: 15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc
+  TOKENIZER_SHA256: 48cea5d44424912a6fd1ea647bf4fe50b55ab8b1e5879c3275f80e339e8fae26
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 检查上游是否有新提交
+        id: check
+        run: |
+          upstream=$(git ls-remote "$UPSTREAM" HEAD | cut -f1)
+          current=$(python3 -c "import json; print(json.load(open('site/docs.json'))['commit'])")
+          echo "upstream=$upstream current=$current"
+          if [ "$upstream" = "$current" ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: 拉取上游报告
+        if: steps.check.outputs.changed == 'true'
+        run: git clone --depth 1 "$UPSTREAM" "$RUNNER_TEMP/mcdelta"
+
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.changed == 'true'
+        with:
+          python-version: '3.13'
+
+      - name: 安装依赖
+        if: steps.check.outputs.changed == 'true'
+        run: pip install numpy==2.5.3 onnxruntime==1.29.0 tokenizers==0.23.3
+
+      - name: 缓存模型
+        if: steps.check.outputs.changed == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/model
+          key: bge-small-zh-${{ env.MODEL_REV }}
+
+      - name: 下载模型
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          dir="$RUNNER_TEMP/model"
+          mkdir -p "$dir/onnx"
+          base="https://huggingface.co/$MODEL_REPO/resolve/$MODEL_REV"
+          [ -f "$dir/tokenizer.json" ] || curl -fsSL -o "$dir/tokenizer.json" "$base/tokenizer.json"
+          [ -f "$dir/onnx/model_quantized.onnx" ] || curl -fsSL -o "$dir/onnx/model_quantized.onnx" "$base/onnx/model_quantized.onnx"
+          echo "$TOKENIZER_SHA256  $dir/tokenizer.json" | sha256sum -c
+          echo "$MODEL_SHA256  $dir/onnx/model_quantized.onnx" | sha256sum -c
+
+      - name: 增量更新站点数据
+        if: steps.check.outputs.changed == 'true'
+        run: python3 build/update.py
+        env:
+          MCDELTA_REPO: ${{ runner.temp }}/mcdelta
+          BGE_MODEL_DIR: ${{ runner.temp }}/model
+
+      - name: 提交并推送
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          git add README.md site
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          sha=$(git -C "$RUNNER_TEMP/mcdelta" rev-parse --short=7 HEAD)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "数据更新到 mcdelta $sha"
+          git push
