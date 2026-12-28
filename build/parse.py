@@ -1,7 +1,6 @@
 import os, re, json, glob, collections
 
-REPO = '/root/mcdelta'
-COMMIT = os.popen(f'git -C {REPO} rev-parse HEAD').read().strip()
+REPO = os.environ.get('MCDELTA_REPO', '/root/mcdelta')
 
 LINK = re.compile(r'\[([^\]]*)\]\(([^)]*)\)')
 JAVA = re.compile(r'/([A-Za-z0-9_$]+)\.java')
@@ -96,6 +95,19 @@ def parse_file(path):
             'label': title_ver, 'prev': prev, 'sections': out}
 
 
+STAGE = {'snapshot': 0, 'pre': 1, 'rc': 2}
+
+
+def stage_key(f):
+    name = f['file']
+    if re.fullmatch(r'\d+w\d+[a-z]', name):
+        return (0, 0, name)
+    m = re.search(r'-(snapshot|pre|rc)-?(\d+)$', name)
+    if m:
+        return (STAGE[m.group(1)], int(m.group(2)), '')
+    return (3, 0, name)
+
+
 def order(files):
     by_rel = collections.defaultdict(list)
     for f in files:
@@ -120,28 +132,32 @@ def order(files):
             ordered.append(f)
             for c in sorted(children[f['version']], key=lambda x: x['file']):
                 walk(c)
-        for r in sorted(roots, key=lambda x: x['file']):
+        for r in sorted(roots, key=stage_key):
             walk(r)
         for f in sorted(fs, key=lambda x: x['file']):
             walk(f)
     return ordered
 
 
-if __name__ == '__main__':
-    files = [parse_file(p) for p in glob.glob(f'{REPO}/reports/*/*.md')]
-    files = order(files)
+def build_corpus(repo=REPO):
+    files = order([parse_file(p) for p in glob.glob(f'{repo}/reports/*/*.md')])
     docs = []
     for vi, f in enumerate(files):
-        for si, s in enumerate(f['sections']):
+        for s in f['sections']:
             docs.append({'v': vi, 'title': s['title'], 'slug': s['slug'], 'parts': s['parts'],
                          'classes': s['classes'], 'paths': s['paths'], 'form': s['form'], 'rank': s['rank']})
     versions = [{'release': f['release'], 'file': f['file'], 'version': f['version'],
                  'label': f['label'], 'prev': f['prev'], 'n': len(f['sections'])} for f in files]
-    json.dump({'commit': COMMIT, 'versions': versions, 'docs': docs},
-              open('/root/build/corpus.json', 'w', encoding='utf-8'), ensure_ascii=False)
+    commit = os.popen(f'git -C {repo} rev-parse HEAD').read().strip()
+    return {'commit': commit, 'versions': versions, 'docs': docs}
+
+
+if __name__ == '__main__':
+    c = build_corpus()
+    versions, docs = c['versions'], c['docs']
+    json.dump(c, open('/root/build/corpus.json', 'w', encoding='utf-8'), ensure_ascii=False)
     print(len(versions), 'versions', len(docs), 'sections')
-    import collections as _c
-    print('forms:', dict(_c.Counter(d['form'] for d in docs)))
+    print('forms:', dict(collections.Counter(d['form'] for d in docs)))
     print([v['version'] for v in versions[:12]], [v['version'] for v in versions[-6:]])
     lens = sorted(sum(len(t) for _, t in d['parts']) for d in docs)
     print('body chars median', lens[len(lens) // 2], 'p90', lens[int(len(lens) * .9)], 'max', lens[-1],
