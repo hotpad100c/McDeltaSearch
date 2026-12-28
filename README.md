@@ -1,8 +1,8 @@
 # McDeltaSearch：mcdelta 版本变更检索
 
-用自然语言检索 [Fallen-Breath/mcdelta](https://github.com/Fallen-Breath/mcdelta) 中 Minecraft 19w36a → 26.4-pre-3 的全部版本变更分析（455 个版本，9923 条变更）。
+用自然语言检索 [Fallen-Breath/mcdelta](https://github.com/Fallen-Breath/mcdelta) 中 Minecraft 19w36a → 26.4.1 的全部版本变更分析（463 个版本，10906 条变更）。
 
-数据对应 mcdelta 提交 `7838290`（2026-12-02）。
+数据对应 mcdelta 提交 `0a78922`（2026-12-27）。
 
 ## 数据更新
 
